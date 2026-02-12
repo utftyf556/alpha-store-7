@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alpha Store</title>
+<style>
+:root{--mainBtnColor:#ff9800;--sidebarColor:#00bcd4;}
+body{margin:0;font-family:Arial;background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);color:white;}
+header{text-align:center;padding:15px;font-size:26px;background:#000;position:sticky;top:0;z-index:100;}
+#mainBar{display:flex;justify-content:center;gap:10px;margin:10px 0;flex-wrap:wrap;}
+#mainBar button{padding:8px 15px;border:none;border-radius:5px;cursor:pointer;font-weight:bold;background:var(--mainBtnColor);color:white;}
+#searchBar{width:90%;max-width:400px;display:block;margin:5px auto 15px auto;padding:8px;border-radius:6px;border:none;}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px;padding:10px;}
+.card{background:#ffffff10;backdrop-filter:blur(10px);padding:10px;border-radius:12px;text-align:center;}
+.card img{width:100%;height:180px;object-fit:cover;border-radius:8px;}
+button.mainBtn{background:#00c6ff;border:none;padding:8px;margin-top:5px;width:100%;border-radius:6px;cursor:pointer;color:white;font-weight:bold;}
+#visitors{text-align:center;margin:10px 0;font-size:18px;}
+#reviews{padding:10px;background:#0005;margin:10px;border-radius:10px;}
+.review{background:#ffffff10;padding:8px;margin:5px 0;border-radius:6px;display:flex;align-items:center;gap:10px;}
+.stars span{color:gold;font-size:18px;}
+#hamburger{position:fixed;top:10px;right:10px;font-size:30px;cursor:pointer;z-index:1000;color:var(--mainBtnColor);}
+#sidebar{position:fixed;top:0;right:-300px;width:250px;height:100%;background:var(--sidebarColor);padding:20px;box-shadow:-3px 0 10px #000a;transition:right .3s;z-index:999;}
+#sidebar.show{right:0;}
+.categorySidebarBox{padding:10px;margin:5px 0;background:var(--mainBtnColor);color:white;border-radius:5px;cursor:pointer;text-align:center;}
+#adminBtn{position:fixed;top:10px;left:10px;padding:10px;background:#ff9800;color:white;border-radius:6px;cursor:pointer;z-index:1001;}
+#adminPanel{position:fixed;top:50px;left:50%;transform:translateX(-50%);background:#000a;padding:20px;border-radius:10px;display:none;z-index:1002;max-height:90%;overflow:auto;width:90%;max-width:600px;}
+.closeBtn{margin-top:10px;padding:6px 10px;border:none;border-radius:5px;background:#f00;color:white;cursor:pointer;}
+</style>
+</head>
+<body>
+
+<header id="storeName">Alpha Store</header>
+<div id="hamburger" onclick="toggleSidebar()">☰</div>
+
+<div id="sidebar">
+  <h3>الأقسام</h3>
+  <div id="sidebarCategories"></div>
+  <button onclick="toggleSidebar()">إغلاق</button>
+</div>
+
+<div id="mainBar">
+<button onclick="renderProducts()">الرئيسية</button>
+<button onclick="document.getElementById('searchBar').focus()">بحث</button>
+</div>
+
+<input type="text" id="searchBar" placeholder="ابحث عن المنتجات..." oninput="searchProducts()">
+
+<div id="visitors">الزوار الحاليين: 0</div>
+<div class="products" id="products"></div>
+
+<div id="reviews">
+<h3>آراء العملاء</h3>
+<div id="reviewList"></div>
+<input id="reviewName" placeholder="اسمك">
+<select id="reviewGender"><option value="male">ذكر</option><option value="female">أنثى</option></select>
+<select id="reviewStars"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option selected value="5">5</option></select>
+<textarea id="newReview" placeholder="اكتب رأيك هنا..."></textarea>
+<button onclick="addReview()">إضافة رأي</button>
+</div>
+
+<div id="adminBtn" onclick="adminLogin()">لوحة المالك</div>
+
+<div id="adminPanel">
+<h3>لوحة تحكم المالك</h3>
+<!-- هنا تضيف الأقسام، المنتجات، الكوبونات، الإشعارات كما شرحنا -->
+<button class="closeBtn" onclick="closeAdmin()">إغلاق</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB263iXL917A_csEG7JupN9SkLLx5NoiGQ",
+  authDomain: "alpha-store-3e25b.firebaseapp.com",
+  projectId: "alpha-store-3e25b",
+  storageBucket: "alpha-store-3e25b.appspot.com",
+  messagingSenderId: "1006674563827",
+  appId: "1:1006674563827:web:f45361b229578261881d86",
+  measurementId: "G-YR7KM2NYRF"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+let categories=[],products=[],reviews=[],coupon={code:"",value:0};
+
+function toggleSidebar(){document.getElementById("sidebar").classList.toggle("show");}
+function adminLogin(){let pass=prompt("كلمة السر للمالك:"); if(pass==="112211"){document.getElementById("adminPanel").style.display="block";}}
+function closeAdmin(){document.getElementById("adminPanel").style.display="none";}
+
+function saveItem(col,data){addDoc(collection(db,col),data);}
+function loadCollection(col,callback){onSnapshot(collection(db,col),snap=>{let arr=[];snap.forEach(d=>arr.push({...d.data(),id:d.id}));callback(arr);});}
+
+loadCollection("categories",arr=>{categories=arr; renderSidebarCategories();});
+loadCollection("products",arr=>{products=arr; renderProducts();});
+loadCollection("reviews",arr=>{reviews=arr; renderReviews();});
+
+function renderProducts(){const c=document.getElementById("products");c.innerHTML="";products.forEach((p,i)=>{c.innerHTML+=`<div class="card"><img src="${p.image}"><h3>${p.name}</h3><p>${p.price} ريال</p><p>${p.description}</p><p>قسم: ${p.category}</p><input type="text" placeholder="كود الخصم" id="couponInput${i}"><button class="mainBtn" onclick="order('${p.id}',${i})">طلب عبر تيليجرام</button></div>`;});}
+
+function renderSidebarCategories(){const c=document.getElementById("sidebarCategories");c.innerHTML="";categories.forEach(ca=>{let d=document.createElement("div");d.className="categorySidebarBox";d.innerText=ca.name; d.onclick=()=>{renderProducts(); toggleSidebar();};c.appendChild(d);});}
+
+function addReview(){let n=document.getElementById("reviewName").value.trim(); let g=document.getElementById("reviewGender").value; let s=parseInt(document.getElementById("reviewStars").value); let t=document.getElementById("newReview").value.trim(); if(!n||!t) return; saveItem("reviews",{name:n,gender:g,stars:s,text:t}); document.getElementById("reviewName").value=""; document.getElementById("newReview").value="";}
+function renderReviews(){const div=document.getElementById("reviewList"); div.innerHTML="";reviews.forEach(r=>{let avatar=r.gender==="male"?"👦":"👧"; let stars=""; for(let i=0;i<5;i++) stars+=`<span>${i<r.stars?'⭐':''}</span>`; div.innerHTML+=`<div class="review"><span>${avatar}</span><b>${r.name}:</b> ${r.text}<div class="stars">${stars}</div></div>`;});}
+
+function order(id,i){let p=products[i]; let code=document.getElementById(`couponInput${i}`).value.trim(); let price=parseFloat(p.price); if(code===coupon.code) price=Math.max(0,price-coupon.value); let msg=`🛒 طلب جديد\n${p.name}\nالسعر: ${price} ريال\nالقسم: ${p.category}`; if(code===coupon.code) msg+=`\nتم تطبيق الكود: ${coupon.code}`; window.location.href=`https://t.me/aa5c_q?text=${encodeURIComponent(msg)}`;}
+</script>
+</body>
+</html>
